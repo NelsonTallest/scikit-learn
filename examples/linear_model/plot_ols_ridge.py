@@ -1,167 +1,342 @@
 """
-===========================================
-Ordinary Least Squares and Ridge Regression
-===========================================
+====================================================
+Responsive Diabetes Prediction with Ridge Regression
+====================================================
 
-1. Ordinary Least Squares:
-   We illustrate how to use the ordinary least squares (OLS) model,
-   :class:`~sklearn.linear_model.LinearRegression`, on a single feature of
-   the diabetes dataset. We train on a subset of the data, evaluate on a
-   test set, and visualize the predictions.
-
-2. Ordinary Least Squares and Ridge Regression Variance:
-   We then show how OLS can have high variance when the data is sparse or
-   noisy, by fitting on a very small synthetic sample repeatedly. Ridge
-   regression, :class:`~sklearn.linear_model.Ridge`, reduces this variance
-   by penalizing (shrinking) the coefficients, leading to more stable
-   predictions.
-
+Improvements:
+-------------
+1. Uses all 10 diabetes features.
+2. Standardizes data.
+3. Uses Ridge Regression with hyperparameter tuning.
+4. Compares Linear Regression and Ridge.
+5. Produces responsive visualizations.
+6. Includes residual analysis.
+7. Includes feature importance analysis.
 """
 
-# Authors: The scikit-learn developers
-# SPDX-License-Identifier: BSD-3-Clause
-
-# %%
-# Data Loading and Preparation
-# ----------------------------
-#
-# Load the diabetes dataset. For simplicity, we only keep a single feature in the data.
-# Then, we split the data and target into training and test sets.
-from sklearn.datasets import load_diabetes
-from sklearn.model_selection import train_test_split
-
-X, y = load_diabetes(return_X_y=True)
-X = X[:, [2]]  # Use only one feature
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=20, shuffle=False)
-
-# %%
-# Linear regression model
-# -----------------------
-#
-# We create a linear regression model and fit it on the training data. Note that by
-# default, an intercept is added to the model. We can control this behavior by setting
-# the `fit_intercept` parameter.
-from sklearn.linear_model import LinearRegression
-
-regressor = LinearRegression().fit(X_train, y_train)
-
-# %%
-# Model evaluation
-# ----------------
-#
-# We evaluate the model's performance on the test set using the mean squared error
-# and the coefficient of determination.
-from sklearn.metrics import mean_squared_error, r2_score
-
-y_pred = regressor.predict(X_test)
-
-print(f"Mean squared error: {mean_squared_error(y_test, y_pred):.2f}")
-print(f"Coefficient of determination: {r2_score(y_test, y_pred):.2f}")
-
-# %%
-# Plotting the results
-# --------------------
-#
-# Finally, we visualize the results on the train and test data.
-import matplotlib.pyplot as plt
-
-fig, ax = plt.subplots(ncols=2, figsize=(10, 5), sharex=True, sharey=True)
-
-ax[0].scatter(X_train, y_train, label="Train data points")
-ax[0].plot(
-    X_train,
-    regressor.predict(X_train),
-    linewidth=3,
-    color="tab:orange",
-    label="Model predictions",
-)
-ax[0].set(xlabel="Feature", ylabel="Target", title="Train set")
-ax[0].legend()
-
-ax[1].scatter(X_test, y_test, label="Test data points")
-ax[1].plot(X_test, y_pred, linewidth=3, color="tab:orange", label="Model predictions")
-ax[1].set(xlabel="Feature", ylabel="Target", title="Test set")
-ax[1].legend()
-
-fig.suptitle("Linear Regression")
-
-plt.show()
-
-# %%
-#
-# OLS on this single-feature subset learns a linear function that minimizes
-# the mean squared error on the training data. We can see how well (or poorly)
-# it generalizes by looking at the R^2 score and mean squared error on the
-# test set. In higher dimensions, pure OLS often overfits, especially if the
-# data is noisy. Regularization techniques (like Ridge or Lasso) can help
-# reduce that.
-
-# %%
-# Ordinary Least Squares and Ridge Regression Variance
-# ----------------------------------------------------------
-#
-# Next, we illustrate the problem of high variance more clearly by using
-# a tiny synthetic dataset. We sample only two data points, then repeatedly
-# add small Gaussian noise to them and refit both OLS and Ridge. We plot
-# each new line to see how much OLS can jump around, whereas Ridge remains
-# more stable thanks to its penalty term.
-
-
-import matplotlib.pyplot as plt
 import numpy as np
+import matplotlib.pyplot as plt
 
-from sklearn import linear_model
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
-X_train = np.c_[0.5, 1].T
-y_train = [0.5, 1]
-X_test = np.c_[0, 2].T
+# ==========================================================
+# Global Responsive Plot Settings
+# ==========================================================
 
-np.random.seed(0)
+plt.style.use("default")
 
-classifiers = dict(
-    ols=linear_model.LinearRegression(), ridge=linear_model.Ridge(alpha=0.1)
+plt.rcParams.update({
+    "figure.dpi": 120,
+    "savefig.dpi": 120,
+    "font.size": 11,
+    "axes.titlesize": 13,
+    "axes.labelsize": 11,
+    "legend.fontsize": 10,
+    "xtick.labelsize": 10,
+    "ytick.labelsize": 10,
+})
+
+# ==========================================================
+# Load Dataset
+# ==========================================================
+
+diabetes = load_diabetes()
+
+X = diabetes.data
+y = diabetes.target
+
+feature_names = diabetes.feature_names
+
+print("=" * 60)
+print("DATASET INFORMATION")
+print("=" * 60)
+
+print(f"Samples : {X.shape[0]}")
+print(f"Features: {X.shape[1]}")
+
+# ==========================================================
+# Train/Test Split
+# ==========================================================
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42
 )
 
-for name, clf in classifiers.items():
-    fig, ax = plt.subplots(figsize=(4, 3))
+# ==========================================================
+# Linear Regression Baseline
+# ==========================================================
 
-    for _ in range(6):
-        this_X = 0.1 * np.random.normal(size=(2, 1)) + X_train
-        clf.fit(this_X, y_train)
+linear_pipeline = Pipeline([
+    ("scaler", StandardScaler()),
+    ("model", LinearRegression())
+])
 
-        ax.plot(X_test, clf.predict(X_test), color="gray")
-        ax.scatter(this_X, y_train, s=3, c="gray", marker="o", zorder=10)
+linear_pipeline.fit(X_train, y_train)
 
-    clf.fit(X_train, y_train)
-    ax.plot(X_test, clf.predict(X_test), linewidth=2, color="blue")
-    ax.scatter(X_train, y_train, s=30, c="red", marker="+", zorder=10)
+linear_pred = linear_pipeline.predict(X_test)
 
-    ax.set_title(name)
-    ax.set_xlim(0, 2)
-    ax.set_ylim((0, 1.6))
-    ax.set_xlabel("X")
-    ax.set_ylabel("y")
+linear_mse = mean_squared_error(y_test, linear_pred)
+linear_rmse = np.sqrt(linear_mse)
+linear_r2 = r2_score(y_test, linear_pred)
 
-    fig.tight_layout()
+# ==========================================================
+# Ridge Regression with Hyperparameter Tuning
+# ==========================================================
+
+ridge_pipeline = Pipeline([
+    ("scaler", StandardScaler()),
+    ("model", Ridge())
+])
+
+param_grid = {
+    "model__alpha": [
+        0.001,
+        0.01,
+        0.1,
+        1,
+        10,
+        100,
+        1000
+    ]
+}
+
+grid_search = GridSearchCV(
+    ridge_pipeline,
+    param_grid,
+    scoring="r2",
+    cv=5,
+    n_jobs=-1
+)
+
+grid_search.fit(X_train, y_train)
+
+best_model = grid_search.best_estimator_
+
+ridge_pred = best_model.predict(X_test)
+
+ridge_mse = mean_squared_error(y_test, ridge_pred)
+ridge_rmse = np.sqrt(ridge_mse)
+ridge_r2 = r2_score(y_test, ridge_pred)
+
+# ==========================================================
+# Results
+# ==========================================================
+
+print("\n" + "=" * 60)
+print("LINEAR REGRESSION")
+print("=" * 60)
+
+print(f"MSE  : {linear_mse:.2f}")
+print(f"RMSE : {linear_rmse:.2f}")
+print(f"R²   : {linear_r2:.4f}")
+
+print("\n" + "=" * 60)
+print("BEST RIDGE REGRESSION")
+print("=" * 60)
+
+print(f"Best Alpha : {grid_search.best_params_['model__alpha']}")
+print(f"MSE        : {ridge_mse:.2f}")
+print(f"RMSE       : {ridge_rmse:.2f}")
+print(f"R²         : {ridge_r2:.4f}")
+
+# ==========================================================
+# Prediction Samples
+# ==========================================================
+
+print("\n" + "=" * 60)
+print("ACTUAL VS PREDICTED")
+print("=" * 60)
+
+for actual, pred in zip(y_test[:10], ridge_pred[:10]):
+    print(
+        f"Actual: {actual:6.1f} | "
+        f"Predicted: {pred:6.1f}"
+    )
+
+# ==========================================================
+# Responsive Plot: Actual vs Predicted
+# ==========================================================
+
+fig, ax = plt.subplots(
+    1,
+    2,
+    figsize=(14, 6),
+    constrained_layout=True
+)
+
+# Linear
+
+ax[0].scatter(
+    y_test,
+    linear_pred,
+    s=60,
+    alpha=0.7,
+    edgecolor="black"
+)
+
+ax[0].plot(
+    [y_test.min(), y_test.max()],
+    [y_test.min(), y_test.max()],
+    color="red",
+    linewidth=2,
+    linestyle="--"
+)
+
+ax[0].set_title(
+    f"Linear Regression\nR² = {linear_r2:.3f}"
+)
+ax[0].set_xlabel("Actual Values")
+ax[0].set_ylabel("Predicted Values")
+ax[0].grid(alpha=0.3)
+
+# Ridge
+
+ax[1].scatter(
+    y_test,
+    ridge_pred,
+    s=60,
+    alpha=0.7,
+    edgecolor="black",
+    color="green"
+)
+
+ax[1].plot(
+    [y_test.min(), y_test.max()],
+    [y_test.min(), y_test.max()],
+    color="red",
+    linewidth=2,
+    linestyle="--"
+)
+
+ax[1].set_title(
+    f"Ridge Regression\nR² = {ridge_r2:.3f}"
+)
+ax[1].set_xlabel("Actual Values")
+ax[1].set_ylabel("Predicted Values")
+ax[1].grid(alpha=0.3)
 
 plt.show()
 
+# ==========================================================
+# Residual Analysis
+# ==========================================================
 
-# %%
-# Conclusion
-# ----------
-#
-# - In the first example, we applied OLS to a real dataset, showing
-#   how a plain linear model can fit the data by minimizing the squared error
-#   on the training set.
-#
-# - In the second example, OLS lines varied drastically each time noise
-#   was added, reflecting its high variance when data is sparse or noisy. By
-#   contrast, **Ridge** regression introduces a regularization term that shrinks
-#   the coefficients, stabilizing predictions.
-#
-# Techniques like :class:`~sklearn.linear_model.Ridge` or
-# :class:`~sklearn.linear_model.Lasso` (which applies an L1 penalty) are both
-# common ways to improve generalization and reduce overfitting. A well-tuned
-# Ridge or Lasso often outperforms pure OLS when features are correlated, data
-# is noisy, or sample size is small.
+residuals = y_test - ridge_pred
+
+fig, ax = plt.subplots(
+    figsize=(10, 5),
+    constrained_layout=True
+)
+
+ax.scatter(
+    ridge_pred,
+    residuals,
+    s=60,
+    alpha=0.7,
+    edgecolor="black"
+)
+
+ax.axhline(
+    y=0,
+    color="red",
+    linestyle="--",
+    linewidth=2
+)
+
+ax.set_title("Residual Analysis")
+ax.set_xlabel("Predicted Values")
+ax.set_ylabel("Residuals")
+ax.grid(alpha=0.3)
+
+plt.show()
+
+# ==========================================================
+# Feature Importance
+# ==========================================================
+
+ridge_model = best_model.named_steps["model"]
+
+coefficients = ridge_model.coef_
+
+sorted_idx = np.argsort(np.abs(coefficients))[::-1]
+
+sorted_features = np.array(feature_names)[sorted_idx]
+sorted_coefficients = coefficients[sorted_idx]
+
+fig, ax = plt.subplots(
+    figsize=(12, 6),
+    constrained_layout=True
+)
+
+colors = [
+    "steelblue" if coef >= 0 else "tomato"
+    for coef in sorted_coefficients
+]
+
+bars = ax.bar(
+    sorted_features,
+    sorted_coefficients,
+    color=colors
+)
+
+ax.set_title("Feature Importance (Ridge Coefficients)")
+ax.set_ylabel("Coefficient Value")
+ax.grid(axis="y", alpha=0.3)
+
+plt.setp(
+    ax.get_xticklabels(),
+    rotation=45,
+    ha="right"
+)
+
+plt.show()
+
+# ==========================================================
+# R² Comparison Plot
+# ==========================================================
+
+fig, ax = plt.subplots(
+    figsize=(8, 5),
+    constrained_layout=True
+)
+
+models = ["Linear", "Ridge"]
+
+scores = [
+    linear_r2,
+    ridge_r2
+]
+
+bars = ax.bar(
+    models,
+    scores,
+    color=["orange", "green"]
+)
+
+for bar in bars:
+    height = bar.get_height()
+    ax.annotate(
+        f"{height:.3f}",
+        xy=(
+            bar.get_x() + bar.get_width()/2,
+            height
+        ),
+        ha="center",
+        va="bottom"
+    )
+
+ax.set_ylim(0, 1)
+
+ax.set_ylabel("R² Score")
+ax.set_title("Model Performance Comparison")
+ax.grid(axis="y", alpha=0.3)
+
+plt.show()
